@@ -1,0 +1,700 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PC — Pixel Converter</title>
+<style>
+  :root{
+    --bg:#0d1117; --panel:#161b22; --border:#30363d;
+    --fg:#c9d1d9; --accent:#58a6ff; --accent2:#3fb950;
+    --danger:#f85149; --muted:#8b949e; --gold:#d29922;
+  }
+  *{box-sizing:border-box; margin:0; padding:0}
+  body{
+    font-family:'Segoe UI',system-ui,sans-serif;
+    background:var(--bg); color:var(--fg);
+    height:100vh; display:flex; flex-direction:column; overflow:hidden;
+  }
+  header{
+    background:var(--panel); border-bottom:1px solid var(--border);
+    padding:8px 14px; display:flex; align-items:center; gap:12px; flex-wrap:wrap;
+    flex-shrink:0;
+  }
+  header h1{font-size:15px; font-weight:600; color:var(--accent)}
+  header h1 span{color:var(--muted); font-weight:400; font-size:11px}
+  .controls{display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-left:auto}
+  button, label.file-btn, select{
+    background:#21262d; color:var(--fg); border:1px solid var(--border);
+    padding:5px 10px; border-radius:6px; cursor:pointer; font-size:12px;
+    transition:.15s;
+  }
+  button:hover, label.file-btn:hover, select:hover{background:#30363d; border-color:var(--accent)}
+  button:active{transform:scale(.96)}
+  button.primary{background:var(--accent); color:#0d1117; border-color:var(--accent); font-weight:600}
+  button.primary:hover{background:#79b8ff}
+  label.file-btn{background:var(--accent2); color:#0d1117; border-color:var(--accent2); font-weight:600}
+  label.file-btn:hover{background:#56d364}
+  input[type=file]{display:none}
+  input[type=range]{accent-color:var(--accent); width:130px}
+  .val{font-family:monospace; color:var(--accent); min-width:40px; text-align:center; font-size:12px}
+
+  main{flex:1; display:flex; overflow:hidden}
+
+  /* ===== LEFT: music player ===== */
+  #musicPanel{
+    width:220px; background:var(--panel); border-right:1px solid var(--border);
+    display:flex; flex-direction:column; flex-shrink:0;
+  }
+  #musicHeader{
+    padding:8px 12px; border-bottom:1px solid var(--border);
+    font-size:12px; font-weight:600; color:var(--gold);
+    display:flex; align-items:center; gap:6px; font-family:monospace;
+  }
+  #musicHeader .dot{width:8px;height:8px;border-radius:50%;background:var(--gold);box-shadow:0 0 8px var(--gold)}
+  #musicBody{padding:12px; display:flex; flex-direction:column; gap:10px; flex:1; overflow-y:auto}
+  #cover{
+    width:100%; aspect-ratio:1; border-radius:8px; border:1px solid var(--border);
+    background:radial-gradient(circle at 30% 30%, #2d333b, #0d1117);
+    display:flex; align-items:center; justify-content:center;
+    font-size:52px; color:var(--muted); overflow:hidden; position:relative;
+  }
+  #cover img{width:100%;height:100%;object-fit:cover}
+  #cover .notes{position:absolute; inset:0; display:flex; align-items:center; justify-content:center; font-size:52px; pointer-events:none}
+  #trackName{
+    font-size:12px; text-align:center; color:var(--fg);
+    white-space:nowrap; overflow:hidden; text-overflow:ellipsis;
+  }
+  #trackName small{display:block; color:var(--muted); font-size:10px}
+  audio{width:100%; height:36px; filter:invert(0.9) hue-rotate(180deg)}
+  .music-actions{display:flex; gap:6px}
+  .music-actions button{flex:1; font-size:11px; padding:6px}
+  #musicHint{font-size:10px; color:var(--muted); line-height:1.5}
+
+  /* ===== CENTER: workspace ===== */
+  #workspace{
+    flex:1; position:relative; overflow:hidden;
+    background:
+      linear-gradient(45deg,#0d1117 25%,transparent 25%),
+      linear-gradient(-45deg,#0d1117 25%,transparent 25%),
+      linear-gradient(45deg,transparent 75%,#0d1117 75%),
+      linear-gradient(-45deg,transparent 75%,#0d1117 75%);
+    background-size:20px 20px;
+    background-position:0 0,0 10px,10px -10px,-10px 0;
+    background-color:#161b22;
+    display:flex; align-items:center; justify-content:center;
+    cursor:grab;
+  }
+  #workspace.dragging{cursor:grabbing}
+  #canvasWrap{transform-origin:center center; position:absolute}
+  canvas{display:block; image-rendering:pixelated; box-shadow:0 0 0 1px var(--border), 0 8px 30px rgba(0,0,0,.6)}
+  #placeholder{
+    position:absolute; inset:0; display:flex; flex-direction:column;
+    align-items:center; justify-content:center; gap:10px; color:var(--muted);
+    pointer-events:none; text-align:center; padding:20px;
+  }
+  #placeholder .big{font-size:44px}
+  #placeholder.hidden{display:none}
+
+  /* ===== RIGHT: console ===== */
+  #consolePanel{
+    width:320px; background:var(--panel); border-left:1px solid var(--border);
+    display:flex; flex-direction:column; flex-shrink:0;
+  }
+  #consoleHeader{
+    padding:8px 12px; border-bottom:1px solid var(--border);
+    display:flex; align-items:center; gap:8px; font-size:12px; font-weight:600;
+    color:var(--accent2); font-family:monospace;
+  }
+  #consoleHeader .dot{width:8px;height:8px;border-radius:50%;background:var(--accent2);box-shadow:0 0 8px var(--accent2)}
+  #log{
+    flex:1; overflow-y:auto; padding:10px; font-family:'Consolas',monospace;
+    font-size:11px; line-height:1.55; white-space:pre-wrap; word-break:break-word;
+  }
+  #log .in{color:var(--accent)}
+  #log .out{color:var(--fg)}
+  #log .err{color:var(--danger)}
+  #log .ok{color:var(--accent2)}
+  #log .dim{color:var(--muted)}
+  #inputRow{
+    display:flex; align-items:center; border-top:1px solid var(--border);
+    background:#0d1117; padding:6px 10px;
+  }
+  #inputRow .prompt{color:var(--accent2); font-family:monospace; margin-right:6px; font-weight:600}
+  #cmdInput{
+    flex:1; background:transparent; border:none; outline:none;
+    color:var(--fg); font-family:'Consolas',monospace; font-size:12px;
+  }
+  footer{
+    background:var(--panel); border-top:1px solid var(--border);
+    padding:4px 14px; font-size:10px; color:var(--muted);
+    display:flex; gap:14px; font-family:monospace; flex-shrink:0;
+  }
+  @media(max-width:900px){
+    main{flex-direction:column}
+    #musicPanel{width:100%; height:auto; flex-direction:row; align-items:center; padding:6px}
+    #musicPanel #musicBody{flex-direction:row; padding:0; gap:8px}
+    #cover{width:48px; height:48px; font-size:22px; flex-shrink:0}
+    #musicHint{display:none}
+    #consolePanel{width:100%; height:35%}
+  }
+  #subtitleBox::-webkit-scrollbar { width: 4px; }
+#subtitleBox::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+.sub-line { animation: fadeIn 0.3s ease-in-out; }
+@keyframes fadeIn { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>PC <span>// Pixel Converter</span></h1>
+  <div class="controls">
+    <label class="file-btn">📂 Загрузить<input type="file" id="fileInput" accept="image/*"></label>
+    <label style="font-size:12px;color:var(--muted)">Пиксель:</label>
+    <input type="range" id="pixelRange" min="1" max="128" step="1" value="8">
+    <span class="val" id="pixelVal">8</span>
+    <label style="font-size:12px;color:var(--muted)">Формат:</label>
+    <select id="formatSelect">
+      <option value="png">PNG</option>
+      <option value="jpeg">JPEG</option>
+      <option value="webp">WEBP</option>
+    </select>
+    <button id="btnZoomOut" title="Отдалить">➖</button>
+    <button id="btnZoomIn" title="Приблизить">➕</button>
+    <button id="btnReset" title="Сброс зума">⟲</button>
+    <button id="btnCopy" class="primary">📋 Копировать</button>
+    <button id="btnDownload" class="primary">⬇ Скачать</button>
+  </div>
+</header>
+
+<main>
+  <!-- LEFT: music -->
+  <aside id="musicPanel">
+    <div id="musicHeader"><span class="dot"></span> ЕБАНЬКО PLAYER</div>
+    <div id="musicBody">
+      <div id="cover"><div class="notes">🎵</div></div>
+      <div id="trackName">Трек не загружен<small>закинь mp3 «Ебанько»</small></div>
+      <audio id="audio" controls preload="metadata"></audio>
+      <div class="music-actions">
+        <label class="file-btn" style="text-align:center;padding:6px">🎵 Загрузить<input type="file" id="audioInput" accept="audio/*"></label>
+        <button id="btnClearTrack" title="Убрать трек">✕</button>
+      </div>
+      <!-- СЕКТОР СУБТИТРОВ -->
+<div id="subtitleBox" style="margin-top: 5px; border: 1px solid var(--border); border-radius: 6px; background: #0d1117; padding: 8px; height: 70px; overflow-y: auto; text-align: center; font-size: 13px; color: var(--accent); display: flex; align-items: center; justify-content: center;">
+  <span id="subtitleText">🎵 Текст песни появится здесь...</span>
+</div>
+      <div id="musicHint">
+        Трек хранится в localStorage (до ~5 МБ). Если не влезает — играет только в этой сессии.
+      </div>
+    </div>
+  </aside>
+
+  <!-- CENTER: workspace -->
+  <div id="workspace">
+    <div id="placeholder">
+      <div class="big">🖼️</div>
+      <div>Загрузите изображение, чтобы пикселизировать</div>
+      <div style="font-size:11px">или введите <code style="color:var(--accent2)">help</code> в консоли</div>
+    </div>
+    <div id="canvasWrap"><canvas id="canvas" width="0" height="0" style="display:none"></canvas></div>
+  </div>
+
+  <!-- RIGHT: console -->
+  <aside id="consolePanel">
+    <div id="consoleHeader"><span class="dot"></span> PC Console (&gt;_)</div>
+    <div id="log"></div>
+    <div id="inputRow">
+      <span class="prompt">&gt;</span>
+      <input id="cmdInput" type="text" autocomplete="off" spellcheck="false" placeholder="help">
+    </div>
+  </aside>
+</main>
+
+<footer>
+  <span>pixel: <b id="ftPixel">8</b>px</span>
+  <span>zoom: <b id="ftZoom">1.00x</b></span>
+  <span>size: <b id="ftSize">—</b></span>
+  <span>format: <b id="ftFormat">PNG</b></span>
+</footer>
+
+<script>
+(() => {
+  'use strict';
+
+  const $ = id => document.getElementById(id);
+  const fileInput = $('fileInput');
+  const audioInput = $('audioInput');
+  const pixelRange = $('pixelRange');
+  const pixelVal = $('pixelVal');
+  const formatSelect = $('formatSelect');
+  const workspace = $('workspace');
+  const canvasWrap = $('canvasWrap');
+  const canvas = $('canvas');
+  const ctx = canvas.getContext('2d');
+  const placeholder = $('placeholder');
+  const logEl = $('log');
+  const cmdInput = $('cmdInput');
+  const ftPixel = $('ftPixel'), ftZoom = $('ftZoom'), ftSize = $('ftSize'), ftFormat = $('ftFormat');
+  const audio = $('audio');
+  const cover = $('cover');
+  const trackName = $('trackName');
+
+  const state = {
+    srcCanvas: null,      // original full-res
+    outCanvas: null,      // pixelized full-res
+    pixelSize: 8,         // 1..128 (no upper limit on image, only block size)
+    zoom: 1,
+    panX: 0, panY: 0,
+    dragging: false,
+    dragStart: null,
+    format: 'png',
+isLocked: true,         // <--- ДОБАВИТЬ
+lockedPixelValue: 8     // <--- ДОБАВИТЬ (значение, на котором закреплено)
+  };
+  
+  // Жесткое закрепление
+pixelRange.disabled = true;
+pixelVal.classList.add('locked');
+pixelVal.textContent = state.lockedPixelValue + ' 🔒';
+
+  // ---------- LOG ----------
+  function log(msg, cls = 'out') {
+    const line = document.createElement('div');
+    line.className = cls;
+    line.textContent = msg;
+    logEl.appendChild(line);
+    logEl.scrollTop = logEl.scrollHeight;
+  }
+  function logIn(cmd){ log('> ' + cmd, 'in'); }
+
+  // ---------- IMAGE LOAD (no limits) ----------
+  fileInput.addEventListener('change', e => {
+    const f = e.target.files[0];
+    if (!f) return;
+    loadImage(f);
+    fileInput.value = '';
+  });
+
+  async function loadImage(file) {
+    if (!file.type.startsWith('image/')) { log('Ошибка: это не изображение.', 'err'); return; }
+    log(`Чтение файла: ${file.name} (${(file.size/1024/1024).toFixed(2)} МБ)...`, 'dim');
+    try {
+      // createImageBitmap — без лимитов, работает с большими файлами
+      const bitmap = await createImageBitmap(file);
+      state.srcCanvas = document.createElement('canvas');
+      state.srcCanvas.width = bitmap.width;
+      state.srcCanvas.height = bitmap.height;
+      state.srcCanvas.getContext('2d').drawImage(bitmap, 0, 0);
+      bitmap.close && bitmap.close();
+
+      state.panX = 0; state.panY = 0;
+      placeholder.classList.add('hidden');
+      canvas.style.display = 'block';
+      pixelize();
+      log(`Загружено: ${file.name} (${state.srcCanvas.width}×${state.srcCanvas.height})`, 'ok');
+    } catch (err) {
+      log('Не удалось загрузить: ' + err.message, 'err');
+    }
+  }
+
+  // ---------- PIXELIZE (block averaging, no cap) ----------
+  function pixelize() {
+    if (!state.srcCanvas) return;
+    const src = state.srcCanvas;
+    const W = src.width, H = src.height;
+    const block = Math.max(1, Math.round(state.pixelSize));
+
+    // downsample to (W/block x H/block)
+    const sw = Math.max(1, Math.ceil(W / block));
+    const sh = Math.max(1, Math.ceil(H / block));
+
+    const small = document.createElement('canvas');
+    small.width = sw; small.height = sh;
+    const sctx = small.getContext('2d');
+    sctx.imageSmoothingEnabled = true;   // averaging when downscaling
+    sctx.imageSmoothingQuality = 'high';
+    sctx.drawImage(src, 0, 0, W, H, 0, 0, sw, sh);
+
+    // upscale back to full size with nearest-neighbor
+    if (!state.outCanvas) state.outCanvas = document.createElement('canvas');
+    state.outCanvas.width = W;
+    state.outCanvas.height = H;
+    const octx = state.outCanvas.getContext('2d');
+    octx.imageSmoothingEnabled = false;
+    octx.clearRect(0, 0, W, H);
+    octx.drawImage(small, 0, 0, sw, sh, 0, 0, sw * block, sh * block);
+
+    render();
+    updateFooter();
+  }
+
+  // ---------- RENDER ----------
+  function render() {
+    if (!state.outCanvas || !state.outCanvas.width) return;
+    canvas.width = state.outCanvas.width;
+    canvas.height = state.outCanvas.height;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.imageSmoothingEnabled = false;
+    ctx.drawImage(state.outCanvas, 0, 0);
+    applyTransform();
+  }
+
+  function applyTransform() {
+    canvasWrap.style.transform =
+      `translate(${state.panX}px, ${state.panY}px) scale(${state.zoom})`;
+    ftZoom.textContent = state.zoom.toFixed(2) + 'x';
+  }
+
+  // ---------- ZOOM ----------
+  function setZoom(z) {
+    state.zoom = Math.max(0.02, Math.min(64, z));
+    applyTransform();
+    updateFooter();
+  }
+  $('btnZoomIn').onclick = () => setZoom(state.zoom * 1.25);
+  $('btnZoomOut').onclick = () => setZoom(state.zoom / 1.25);
+  $('btnReset').onclick = () => { setZoom(1); state.panX = 0; state.panY = 0; applyTransform(); log('Зум сброшен.', 'dim'); };
+
+  workspace.addEventListener('wheel', e => {
+    if (!state.outCanvas || !state.outCanvas.width) return;
+    e.preventDefault();
+    setZoom(state.zoom * (e.deltaY < 0 ? 1.12 : 1/1.12));
+  }, { passive: false });
+
+  // ---------- PAN ----------
+  workspace.addEventListener('mousedown', e => {
+    if (!state.outCanvas || !state.outCanvas.width) return;
+    if (e.target.closest('#canvasWrap') || e.target.id === 'workspace') {
+      state.dragging = true;
+      state.dragStart = { x: e.clientX - state.panX, y: e.clientY - state.panY };
+      workspace.classList.add('dragging');
+    }
+  });
+  window.addEventListener('mousemove', e => {
+    if (!state.dragging) return;
+    state.panX = e.clientX - state.dragStart.x;
+    state.panY = e.clientY - state.dragStart.y;
+    applyTransform();
+  });
+  window.addEventListener('mouseup', () => {
+    state.dragging = false;
+    workspace.classList.remove('dragging');
+  });
+
+  // ---------- PIXEL SIZE ----------
+  pixelRange.addEventListener('input', () => {
+  if (state.isLocked) {
+    pixelRange.value = state.lockedPixelValue; // откат
+    return;
+  }
+  state.pixelSize = parseInt(pixelRange.value, 10);
+  pixelVal.textContent = state.pixelSize;
+  ftPixel.textContent = state.pixelSize;
+  pixelize();
+});
+  function setPixel(v) {
+    v = Math.max(1, Math.min(128, Math.round(v)));
+    state.pixelSize = v;
+    pixelRange.value = v;
+    pixelVal.textContent = v;
+    pixelize();
+  }
+
+  // ---------- FORMAT ----------
+  formatSelect.addEventListener('change', () => {
+    state.format = formatSelect.value;
+    ftFormat.textContent = state.format.toUpperCase();
+    log(`Формат сохранения: ${state.format.toUpperCase()}`, 'ok');
+  });
+
+  function mimeOf(fmt){
+    return fmt === 'png' ? 'image/png' : fmt === 'jpeg' ? 'image/jpeg' : 'image/webp';
+  }
+  function extOf(fmt){
+    return fmt === 'png' ? 'png' : fmt === 'jpeg' ? 'jpg' : 'webp';
+  }
+
+  // ---------- COPY ----------
+  $('btnCopy').onclick = async () => {
+    if (!state.outCanvas || !state.outCanvas.width) { log('Нет изображения.', 'err'); return; }
+    const mime = mimeOf(state.format);
+    try {
+      const blob = await new Promise(res => state.outCanvas.toBlob(res, mime, 0.92));
+      if (navigator.clipboard && window.ClipboardItem) {
+        await navigator.clipboard.write([new ClipboardItem({ [mime]: blob })]);
+        log(`Скопировано в буфер (${state.format.toUpperCase()}).`, 'ok');
+      } else {
+        window.open(state.outCanvas.toDataURL(mime, 0.92), '_blank');
+        log('Clipboard API недоступен — открыто в новой вкладке.', 'dim');
+      }
+    } catch (err) {
+      log('Ошибка копирования: ' + err.message, 'err');
+    }
+  };
+
+  // ---------- DOWNLOAD ----------
+  $('btnDownload').onclick = () => {
+    if (!state.outCanvas || !state.outCanvas.width) { log('Нет изображения.', 'err'); return; }
+    const mime = mimeOf(state.format);
+    const ext = extOf(state.format);
+    state.outCanvas.toBlob(blob => {
+      if (!blob) { log('toBlob вернул null (возможно, формат не поддерживается).', 'err'); return; }
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.download = `pixel_${state.pixelSize}px_${Date.now()}.${ext}`;
+      a.href = url;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      log(`Скачано: ${a.download} (${(blob.size/1024).toFixed(1)} КБ)`, 'ok');
+    }, mime, 0.92);
+  };
+
+  // ---------- FOOTER ----------
+  function updateFooter() {
+    ftPixel.textContent = state.pixelSize;
+    ftZoom.textContent = state.zoom.toFixed(2) + 'x';
+    ftFormat.textContent = state.format.toUpperCase();
+    ftSize.textContent = state.outCanvas && state.outCanvas.width
+      ? `${state.outCanvas.width}×${state.outCanvas.height}` : '—';
+  }
+
+  // ---------- MUSIC PLAYER (Ебанько) ----------
+  const AUDIO_KEY = 'pc_ebanko_audio';
+
+  function setTrack(name, src) {
+    trackName.innerHTML = `${name}<small>Ебанько</small>`;
+    audio.src = src;
+    cover.innerHTML = '<div class="notes">🎵</div>';
+  }
+
+  audioInput.addEventListener('change', async e => {
+    const f = e.target.files[0];
+    if (!f) return;
+    audioInput.value = '';
+    if (!f.type.startsWith('audio/')) { log('Это не аудиофайл.', 'err'); return; }
+    const url = URL.createObjectURL(f);
+    setTrack(f.name, url);
+    log(`Трек загружен: ${f.name}`, 'ok');
+
+    // try persist in localStorage (may exceed quota)
+    try {
+      const buf = await f.arrayBuffer();
+      const b64 = btoa(String.fromCharCode(...new Uint8Array(buf)));
+      localStorage.setItem(AUDIO_KEY, JSON.stringify({ name: f.name, type: f.type, data: b64 }));
+      log('Трек сохранён в localStorage (переживёт перезагрузку).', 'dim');
+    } catch (err) {
+      log('Не влез в localStorage — играет только в этой сессии.', 'dim');
+    }
+    audio.play().catch(()=>{});
+  });
+
+  $('btnClearTrack').onclick = () => {
+    audio.pause();
+    audio.removeAttribute('src');
+    audio.load();
+    trackName.innerHTML = 'Трек не загружен<small>закинь mp3 «Ебанько»</small>';
+    cover.innerHTML = '<div class="notes">🎵</div>';
+    try { localStorage.removeItem(AUDIO_KEY); } catch(_) {}
+    log('Трек убран.', 'dim');
+  };
+
+  // restore saved track
+  (function restoreTrack(){
+    try {
+      const raw = localStorage.getItem(AUDIO_KEY);
+      if (!raw) return;
+      const obj = JSON.parse(raw);
+      const bin = atob(obj.data);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      const blob = new Blob([bytes], { type: obj.type || 'audio/mpeg' });
+      setTrack(obj.name, URL.createObjectURL(blob));
+      log('Трек «Ебанько» восстановлен из localStorage.', 'dim');
+    } catch (err) {
+      // ignore
+    }
+  })();
+
+  // ---------- PC CONSOLE ----------
+  const history = [];
+  let histIdx = -1;
+
+  cmdInput.addEventListener('keydown', e => {
+    if (e.key === 'Enter') {
+      const cmd = cmdInput.value.trim();
+      cmdInput.value = '';
+      if (!cmd) return;
+      logIn(cmd);
+      history.push(cmd); histIdx = history.length;
+      runCmd(cmd);
+    } else if (e.key === 'ArrowUp') {
+      if (histIdx > 0) { histIdx--; cmdInput.value = history[histIdx] || ''; }
+      e.preventDefault();
+    } else if (e.key === 'ArrowDown') {
+      if (histIdx < history.length - 1) { histIdx++; cmdInput.value = history[histIdx] || ''; }
+      else { histIdx = history.length; cmdInput.value = ''; }
+      e.preventDefault();
+    }
+  });
+
+  function runCmd(raw) {
+    const parts = raw.split(/\s+/);
+    const cmd = parts[0].toLowerCase();
+    const args = parts.slice(1);
+
+    switch (cmd) {
+      case 'help':
+        log(
+`Команды:
+  help                 — список
+  pixel <1-128>        — размер блока пикселизации
+  pixel                — текущий размер
+  format png|jpeg|webp — формат сохранения
+  zoom <x>             — зум (0.02..64)
+  zoomin / zoomout     — приблизить / отдалить
+  reset                — сброс зума и панорамы
+  copy                 — копировать
+  download             — скачать
+  load                 — загрузить изображение
+  music load           — загрузить трек
+  music play           — играть
+  music pause          — пауза
+  music stop           — стоп
+  music clear          — убрать трек
+  info                 — состояние
+  clear                — очистить консоль`, 'out');
+        break;
+
+      case 'pixel':
+  if (args[0] === 'unlock') {
+    state.isLocked = false;
+    pixelRange.disabled = false;
+    pixelVal.classList.remove('locked');
+    pixelVal.textContent = state.pixelSize;
+    log('ЗАКРЕПЛЕНИЕ СНЯТО. Шкала снова изменяема.', 'ok');
+    break;
+  }
+  if (state.isLocked) {
+    log(`ОШИБКА: Шкала закреплена на ${state.lockedPixelValue}px. Снимите закрепление: pixel unlock`, 'err');
+    break;
+  }
+  if (args.length === 0) {
+    log(`Пиксель: ${state.pixelSize}px (Свободно)`, 'out');
+  } else {
+    const v = Number(args[0]);
+    if (isNaN(v)) { log('Ошибка: pixel требует число 1..128.', 'err'); break; }
+    setPixel(v);
+    log(`Пиксель: ${state.pixelSize}px`, 'ok');
+  }
+  break;
+
+      case 'format':
+        if (!args[0] || !['png','jpeg','webp'].includes(args[0].toLowerCase())) {
+          log('Ошибка: format требует png | jpeg | webp.', 'err'); break;
+        }
+        state.format = args[0].toLowerCase();
+        formatSelect.value = state.format;
+        ftFormat.textContent = state.format.toUpperCase();
+        log(`Формат: ${state.format.toUpperCase()}`, 'ok');
+        break;
+
+      case 'zoom':
+        if (args.length === 0) { log(`Зум: ${state.zoom.toFixed(2)}x`, 'out'); }
+        else {
+          const v = Number(args[0]);
+          if (isNaN(v) || v <= 0) { log('Ошибка: zoom требует положительное число.', 'err'); break; }
+          setZoom(v);
+          log(`Зум: ${state.zoom.toFixed(2)}x`, 'ok');
+        }
+        break;
+
+      case 'zoomin':  setZoom(state.zoom * 1.25); log(`Зум: ${state.zoom.toFixed(2)}x`, 'ok'); break;
+      case 'zoomout': setZoom(state.zoom / 1.25); log(`Зум: ${state.zoom.toFixed(2)}x`, 'ok'); break;
+
+      case 'reset':
+        state.panX = 0; state.panY = 0; setZoom(1);
+        log('Сброс.', 'ok');
+        break;
+
+      case 'copy': $('btnCopy').click(); break;
+      case 'download': $('btnDownload').click(); break;
+      case 'load': fileInput.click(); break;
+
+      case 'music':
+        const sub = (args[0] || '').toLowerCase();
+        if (sub === 'load') audioInput.click();
+        else if (sub === 'play') { audio.play().then(()=>log('Играет.', 'ok')).catch(err=>log('Ошибка: '+err.message, 'err')); }
+        else if (sub === 'pause') { audio.pause(); log('Пауза.', 'dim'); }
+        else if (sub === 'stop') { audio.pause(); audio.currentTime = 0; log('Стоп.', 'dim'); }
+        else if (sub === 'clear') $('btnClearTrack').click();
+        else if (sub === 'sub') { 
+  const t = args.slice(1).join(' '); 
+  subtitleText.textContent = t; 
+  log('Субтитр установлен: ' + t, 'ok'); 
+}
+        else log('music load|play|pause|stop|clear', 'err');
+        break;
+
+      case 'info':
+        log(
+`state:
+  pixel:  ${state.pixelSize}px
+  zoom:   ${state.zoom.toFixed(2)}x
+  format: ${state.format}
+  image:  ${state.outCanvas && state.outCanvas.width ? state.outCanvas.width + '×' + state.outCanvas.height : 'нет'}
+  track:  ${audio.src ? (trackName.textContent.split('\\n')[0]) : 'нет'}
+  pan:    ${state.panX}, ${state.panY}`, 'out');
+        break;
+
+      case 'clear': logEl.innerHTML = ''; break;
+
+      default:
+        log(`Неизвестная команда: ${cmd}. Введите help.`, 'err');
+    }
+  }
+
+  // ---------- INIT ----------
+  log('PC Console готова. help — команды.', 'dim');
+  // ---------- СУБТИТРЫ (SYNC) ----------
+const subtitleText = document.getElementById('subtitleText');
+
+// База субтитров: [время_в_секундах, текст]
+let subtitlesData = [
+  [0, "🎵 (Играет музыка...)"],
+  [5, "Ебанько — это состояние души"],
+  [10, "Слова летят прямо в уши"],
+  [15, "Пикселизация — это искусство"],
+  [20, "Слушай ритм, лови чувство"],
+  [25, "🎵 (Припев...)"]
+];
+
+// Сортируем на всякий случай
+subtitlesData.sort((a, b) => a[0] - b[0]);
+
+audio.addEventListener('timeupdate', () => {
+  const time = audio.currentTime;
+  let currentText = "🎵 ..."; // Текст по умолчанию
+
+  // Ищем нужный субтитр
+  for (let i = 0; i < subtitlesData.length; i++) {
+    if (time >= subtitlesData[i][0]) {
+      currentText = subtitlesData[i][1];
+    } else {
+      break; // Дальше нет смысла проверять
+    }
+  }
+
+  // Обновляем текст, если он изменился
+  if (subtitleText.textContent !== currentText) {
+    subtitleText.textContent = currentText;
+    // Перезапуск анимации
+    subtitleText.classList.remove('sub-line');
+    void subtitleText.offsetWidth; // магия для рестарта анимации
+    subtitleText.classList.add('sub-line');
+  }
+});
+  updateFooter();
+})();
+</script>
+</body>
+</html>
