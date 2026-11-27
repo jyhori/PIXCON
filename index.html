@@ -608,11 +608,7 @@ if (state.publicCommands && !raw.startsWith('get')) {
   broadcast('command', { cmd: raw, user: state.myNick });
 }
     
-    switch (cmd) {
-      if (state.publicCommands && !raw.startsWith('get')) {
-  broadcast('command', { cmd: raw });
-      }
-      
+        switch (cmd) {
       case 'help':
         log(
 `Команды:
