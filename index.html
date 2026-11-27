@@ -296,9 +296,9 @@ pixelVal.textContent = state.lockedPixelValue + ' 🔒';
       pixelize();
 
       if (state.publicImages) {
-  // Сжимаем в JPEG, чтобы P2P не завис от веса
+  if (!state.myNick) state.myNick = 'User_' + Math.floor(Math.random() * 9000 + 1000);
   const b64 = state.srcCanvas.toDataURL('image/jpeg', 0.5);
-  broadcast('image', { dataUrl: b64 });
+  broadcast('image', { dataUrl: b64, user: state.myNick });
       }
       
       log(`Загружено: ${file.name} (${state.srcCanvas.width}×${state.srcCanvas.height})`, 'ok');
@@ -552,6 +552,15 @@ pixelVal.textContent = state.lockedPixelValue + ' 🔒';
     const cmd = parts[0].toLowerCase();
     const args = parts.slice(1);
 
+    // Генерируем ник, если его нет
+if (!state.myNick) {
+  state.myNick = 'User_' + Math.floor(Math.random() * 9000 + 1000);
+}
+
+if (state.publicCommands && !raw.startsWith('get')) {
+  broadcast('command', { cmd: raw, user: state.myNick });
+}
+    
     switch (cmd) {
       if (state.publicCommands && !raw.startsWith('get')) {
   broadcast('command', { cmd: raw });
@@ -686,17 +695,16 @@ pixelVal.textContent = state.lockedPixelValue + ' 🔒';
         log(`Неизвестная команда: ${cmd}. Введите help.`, 'err');
     }
   }
-
-  // ---------- P2P СЕТЬ (ПУБЛИЧНАЯ СИСТЕМА) ----------
-const ROOM_ID = 'PIXCON_ROOM_777'; // Можешь поменять на любое слово
+  
+  // ---------- P2P СЕТЬ (АРХИТЕКТУРА ЗВЕЗДА) ----------
+const ROOM_ID = 'XELTER_ROOM_777'; // Общая комната
 let peer = null;
-let conn = null;
+let connections = []; // МАССИВ для всех подключений!
 let isHost = false;
 
 function initPublicNetwork() {
   log('📡 Подключение к публичной сети P2P...', 'dim');
   
-  // Пытаемся стать Хостом (создателем комнаты)
   peer = new Peer(ROOM_ID, { debug: 1 });
   
   peer.on('open', (id) => {
@@ -704,38 +712,43 @@ function initPublicNetwork() {
     isHost = true;
   });
 
-  // Если Хост уже есть (кто-то зашел раньше), мы подключаемся к нему как Клиент
   peer.on('error', (err) => {
     if (err.type === 'unavailable-id') {
       log('⚠️ Комната уже создана. Подключаемся как КЛИЕНТ...', 'dim');
-      peer.destroy(); // Уничтожаем неудачную попытку
+      peer.destroy(); 
       
       // Генерируем случайный ID для себя и подключаемся к Хосту
       peer = new Peer(null, { debug: 1 });
       peer.on('open', () => {
-        conn = peer.connect(ROOM_ID);
+        const conn = peer.connect(ROOM_ID);
         
         conn.on('open', () => {
+          connections.push(conn); // Сохраняем связь с Хостом
           log('✅ Вы подключились к ПУБЛИЧНОЙ комнате!', 'ok');
         });
         
-        conn.on('data', (data) => {
-          handlePublicData(data);
-        });
+        conn.on('data', (data) => handlePublicData(data));
+        conn.on('close', () => log('❌ Хост отключился.', 'err'));
       });
     } else {
       log('Ошибка сети: ' + err.type, 'err');
     }
   });
 
-  // Если мы Хост, ловим подключения других игроков
+  // Если мы Хост, ловим всех, кто заходит
   peer.on('connection', (c) => {
-    conn = c; // Сохраняем соединение
-    log('👤 К вам подключился другой пользователь!', 'ok');
+    connections.push(c); // Добавляем нового игрока в массив
+    log(`👤 К вам подключился игрок (Всего: ${connections.length})`, 'ok');
     
-    conn.on('data', (data) => {
-      // Хост пересылает данные всем (если бы их было много)
-      handlePublicData(data); 
+    c.on('data', (data) => {
+      // Хост получает данные от Клиента и пересылает их ОСТАЛЬНЫМ
+      handlePublicData(data);
+      broadcast(data.type, data, c); // c — это тот, кто отправил (чтобы не отправить обратно ему же)
+    });
+    
+    c.on('close', () => {
+      connections = connections.filter(conn => conn !== c); // Удаляем отключившегося
+      log('👤 Игрок отключился.', 'dim');
     });
   });
 }
@@ -743,11 +756,11 @@ function initPublicNetwork() {
 // Обработка входящих данных
 function handlePublicData(data) {
   if (data.type === 'command') {
-    log(`[PUBLIC] > ${data.cmd}`, 'in');
-    runCmd(data.cmd); // Выполняем команду у себя
+    log(`[${data.user}] > ${data.cmd}`, 'in');
+    runCmd(data.cmd); 
   } 
   else if (data.type === 'image') {
-    log('📸 Получено новое изображение из сети!', 'ok');
+    log(`📸 ${data.user} обновил изображение!`, 'ok');
     const img = new Image();
     img.onload = () => {
       state.srcCanvas = document.createElement('canvas');
@@ -762,10 +775,14 @@ function handlePublicData(data) {
   }
 }
 
-// Отправка данных
-function broadcast(type, payload) {
-  if (!conn || !conn.open) return; // Если сети нет, молчим
-  conn.send({ type, ...payload });
+// Рассылка ВСЕМ
+function broadcast(type, payload, excludeConn = null) {
+  const msg = { type, ...payload };
+  connections.forEach(c => {
+    if (c !== excludeConn && c.open) {
+      c.send(msg);
+    }
+  });
 }
   
   // ---------- INIT ----------
