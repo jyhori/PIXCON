@@ -143,6 +143,7 @@
 .sub-line { animation: fadeIn 0.3s ease-in-out; }
 @keyframes fadeIn { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
 </style>
+  <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
 </head>
 <body>
 
@@ -249,7 +250,9 @@
     dragStart: null,
     format: 'png',
 isLocked: true,         // <--- ДОБАВИТЬ
-lockedPixelValue: 8     // <--- ДОБАВИТЬ (значение, на котором закреплено)
+lockedPixelValue: 8,     // <--- ДОБАВИТЬ (значение, на котором закреплено)
+publicCommands: false,
+publicImages: false
   };
   
   // Жесткое закрепление
@@ -291,6 +294,13 @@ pixelVal.textContent = state.lockedPixelValue + ' 🔒';
       placeholder.classList.add('hidden');
       canvas.style.display = 'block';
       pixelize();
+
+      if (state.publicImages) {
+  // Сжимаем в JPEG, чтобы P2P не завис от веса
+  const b64 = state.srcCanvas.toDataURL('image/jpeg', 0.5);
+  broadcast('image', { dataUrl: b64 });
+      }
+      
       log(`Загружено: ${file.name} (${state.srcCanvas.width}×${state.srcCanvas.height})`, 'ok');
     } catch (err) {
       log('Не удалось загрузить: ' + err.message, 'err');
@@ -543,6 +553,10 @@ pixelVal.textContent = state.lockedPixelValue + ' 🔒';
     const args = parts.slice(1);
 
     switch (cmd) {
+      if (state.publicCommands && !raw.startsWith('get')) {
+  broadcast('command', { cmd: raw });
+      }
+      
       case 'help':
         log(
 `Команды:
@@ -647,12 +661,113 @@ pixelVal.textContent = state.lockedPixelValue + ' 🔒';
         break;
 
       case 'clear': logEl.innerHTML = ''; break;
-
+      
+      case 'get':
+  if (args[1] === 'public') {
+    if (args[0] === 'command') {
+      state.publicCommands = true;
+      if (!peer) initPublicNetwork();
+      log('📡 Публичная система КОМАНД включена. Все ваши команды будут видны другим.', 'ok');
+    } 
+    else if (args[0] === 'image') {
+      state.publicImages = true;
+      if (!peer) initPublicNetwork();
+      log('📸 Публичная система ИЗОБРАЖЕНИЙ включена. Ваши картинки будут отправляться в сеть.', 'ok');
+    } 
+    else {
+      log('Ошибка: get command public | get image public', 'err');
+    }
+  } else {
+    log('Ошибка: добавьте "public" в конце.', 'err');
+  }
+  break;
+      
       default:
         log(`Неизвестная команда: ${cmd}. Введите help.`, 'err');
     }
   }
 
+  // ---------- P2P СЕТЬ (ПУБЛИЧНАЯ СИСТЕМА) ----------
+const ROOM_ID = 'PIXCON_ROOM_777'; // Можешь поменять на любое слово
+let peer = null;
+let conn = null;
+let isHost = false;
+
+function initPublicNetwork() {
+  log('📡 Подключение к публичной сети P2P...', 'dim');
+  
+  // Пытаемся стать Хостом (создателем комнаты)
+  peer = new Peer(ROOM_ID, { debug: 1 });
+  
+  peer.on('open', (id) => {
+    log(`✅ Вы стали ХОСТОМ комнаты: ${id}`, 'ok');
+    isHost = true;
+  });
+
+  // Если Хост уже есть (кто-то зашел раньше), мы подключаемся к нему как Клиент
+  peer.on('error', (err) => {
+    if (err.type === 'unavailable-id') {
+      log('⚠️ Комната уже создана. Подключаемся как КЛИЕНТ...', 'dim');
+      peer.destroy(); // Уничтожаем неудачную попытку
+      
+      // Генерируем случайный ID для себя и подключаемся к Хосту
+      peer = new Peer(null, { debug: 1 });
+      peer.on('open', () => {
+        conn = peer.connect(ROOM_ID);
+        
+        conn.on('open', () => {
+          log('✅ Вы подключились к ПУБЛИЧНОЙ комнате!', 'ok');
+        });
+        
+        conn.on('data', (data) => {
+          handlePublicData(data);
+        });
+      });
+    } else {
+      log('Ошибка сети: ' + err.type, 'err');
+    }
+  });
+
+  // Если мы Хост, ловим подключения других игроков
+  peer.on('connection', (c) => {
+    conn = c; // Сохраняем соединение
+    log('👤 К вам подключился другой пользователь!', 'ok');
+    
+    conn.on('data', (data) => {
+      // Хост пересылает данные всем (если бы их было много)
+      handlePublicData(data); 
+    });
+  });
+}
+
+// Обработка входящих данных
+function handlePublicData(data) {
+  if (data.type === 'command') {
+    log(`[PUBLIC] > ${data.cmd}`, 'in');
+    runCmd(data.cmd); // Выполняем команду у себя
+  } 
+  else if (data.type === 'image') {
+    log('📸 Получено новое изображение из сети!', 'ok');
+    const img = new Image();
+    img.onload = () => {
+      state.srcCanvas = document.createElement('canvas');
+      state.srcCanvas.width = img.width;
+      state.srcCanvas.height = img.height;
+      state.srcCanvas.getContext('2d').drawImage(img, 0, 0);
+      placeholder.classList.add('hidden');
+      canvas.style.display = 'block';
+      pixelize();
+    };
+    img.src = data.dataUrl;
+  }
+}
+
+// Отправка данных
+function broadcast(type, payload) {
+  if (!conn || !conn.open) return; // Если сети нет, молчим
+  conn.send({ type, ...payload });
+}
+  
   // ---------- INIT ----------
   log('PC Console готова. help — команды.', 'dim');
   // ---------- СУБТИТРЫ (SYNC) ----------
