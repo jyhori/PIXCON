@@ -14,7 +14,7 @@
   body{
     font-family:'Segoe UI',system-ui,sans-serif;
     background:var(--bg); color:var(--fg);
-    height:100vh; display:flex; flex-direction:column; overflow:hidden;
+    height:100vh; display:flex; flex-direction:column;
   }
   header{
     background:var(--panel); border-bottom:1px solid var(--border);
@@ -142,6 +142,10 @@
 #subtitleBox::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
 .sub-line { animation: fadeIn 0.3s ease-in-out; }
 @keyframes fadeIn { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
+@media(max-width:900px){
+  /* ... то, что уже было ... */
+  main { overflow-y: auto !important; } /* Это разрешит прокрутку на телефоне */
+}
 </style>
   <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
 </head>
