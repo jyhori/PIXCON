@@ -555,8 +555,16 @@ cmdInput.addEventListener('input', () => {
   cmdInput.style.height = (cmdInput.scrollHeight) + 'px';
 });
 
-// Стрелочки Вверх/Вниз для истории команд (оставляем)
+// Стрелочки Вверх/Вниз для истории + Отправка по Enter
 cmdInput.addEventListener('keydown', e => {
+  // --- ОТПРАВКА ПО ENTER (БЕЗ КНОПКИ) ---
+  if (e.key === 'Enter' && !e.shiftKey) {
+    e.preventDefault(); // Останавливаем перенос строки
+    $('consoleForm').requestSubmit(); // Программно нажимаем "Отправить"
+    return;
+  }
+
+  // --- ИСТОРИЯ КОМАНД ---
   if (e.key === 'ArrowUp') {
     if (histIdx > 0) { histIdx--; cmdInput.value = history[histIdx] || ''; }
     e.preventDefault();
