@@ -146,6 +146,10 @@
   /* ... то, что уже было ... */
   main { overflow-y: auto !important; } /* Это разрешит прокрутку на телефоне */
 }
+  #cmdInput { 
+  width: 100%; 
+  min-width: 0; /* Важно, чтобы flex-элемент сжимался */
+  }
 </style>
   <script src="https://unpkg.com/peerjs@1.5.2/dist/peerjs.min.js"></script>
 </head>
@@ -534,7 +538,7 @@ pixelVal.textContent = state.lockedPixelValue + ' 🔒';
   let histIdx = -1;
 
   cmdInput.addEventListener('keydown', e => {
-    if (e.key === 'Enter') {
+  if (e.key === 'Enter' || e.keyCode === 13 || e.key === 'Go') {
       const cmd = cmdInput.value.trim();
       cmdInput.value = '';
       if (!cmd) return;
