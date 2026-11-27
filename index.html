@@ -144,7 +144,7 @@
 @keyframes fadeIn { from { opacity: 0; transform: translateY(5px); } to { opacity: 1; transform: translateY(0); } }
 @media(max-width:900px){
   /* ... то, что уже было ... */
-  main { overflow-y: auto !important; } /* Это разрешит прокрутку на телефоне */
+  main { flex: 1; display: flex; flex-direction: column; overflow-y: auto !important; min-height: 0; }
 }
   #cmdInput { 
   width: 100%; 
@@ -212,10 +212,10 @@
   <aside id="consolePanel">
     <div id="consoleHeader"><span class="dot"></span> PC Console (&gt;_)</div>
     <div id="log"></div>
-    <div id="inputRow">
-      <span class="prompt">&gt;</span>
-      <input id="cmdInput" type="text" autocomplete="off" spellcheck="false" placeholder="help">
-    </div>
+    <form id="consoleForm" style="display:flex; align-items:flex-end; border-top:1px solid var(--border); background:#0d1117; padding:6px 10px; gap:6px;">
+  <span class="prompt" style="color:var(--accent2); font-family:monospace; font-weight:600; padding-bottom:4px;">&gt;</span>
+  <textarea id="cmdInput" rows="1" autocomplete="off" spellcheck="false" placeholder="help" enterkeyhint="send" style="flex:1; background:transparent; border:none; outline:none; color:var(--fg); font-family:'Consolas',monospace; font-size:12px; resize:none; max-height:80px; padding:4px 0;"></textarea>
+    </form>
   </aside>
 </main>
 
@@ -537,23 +537,35 @@ pixelVal.textContent = state.lockedPixelValue + ' 🔒';
   const history = [];
   let histIdx = -1;
 
-  cmdInput.addEventListener('keydown', e => {
-  if (e.key === 'Enter' || e.keyCode === 13 || e.key === 'Go') {
-      const cmd = cmdInput.value.trim();
-      cmdInput.value = '';
-      if (!cmd) return;
-      logIn(cmd);
-      history.push(cmd); histIdx = history.length;
-      runCmd(cmd);
-    } else if (e.key === 'ArrowUp') {
-      if (histIdx > 0) { histIdx--; cmdInput.value = history[histIdx] || ''; }
-      e.preventDefault();
-    } else if (e.key === 'ArrowDown') {
-      if (histIdx < history.length - 1) { histIdx++; cmdInput.value = history[histIdx] || ''; }
-      else { histIdx = history.length; cmdInput.value = ''; }
-      e.preventDefault();
-    }
-  });
+  // Обработка отправки через форму (работает на всех телефонах)
+$('consoleForm').addEventListener('submit', (e) => {
+  e.preventDefault(); // Чтобы страница не перезагружалась
+  const cmd = cmdInput.value.trim();
+  cmdInput.value = '';
+  cmdInput.style.height = 'auto'; // Сбрасываем высоту поля
+  if (!cmd) return;
+  logIn(cmd);
+  history.push(cmd); histIdx = history.length;
+  runCmd(cmd);
+});
+
+// Авторасширение textarea при вводе
+cmdInput.addEventListener('input', () => {
+  cmdInput.style.height = 'auto';
+  cmdInput.style.height = (cmdInput.scrollHeight) + 'px';
+});
+
+// Стрелочки Вверх/Вниз для истории команд (оставляем)
+cmdInput.addEventListener('keydown', e => {
+  if (e.key === 'ArrowUp') {
+    if (histIdx > 0) { histIdx--; cmdInput.value = history[histIdx] || ''; }
+    e.preventDefault();
+  } else if (e.key === 'ArrowDown') {
+    if (histIdx < history.length - 1) { histIdx++; cmdInput.value = history[histIdx] || ''; }
+    else { histIdx = history.length; cmdInput.value = ''; }
+    e.preventDefault();
+  }
+});
 
   function runCmd(raw) {
     const parts = raw.split(/\s+/);
