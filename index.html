@@ -600,6 +600,35 @@ cmdInput.addEventListener('input', () => {
     }
   });
 
+  // фикс (начало)
+
+    // ---------- КОНСТРУКТОР PIXCON (БЕЗ РАНДОМА, С СОХРАНЕНИЕМ) ----------
+  const CREATIONS_KEY = 'pc_custom_creations';
+  let creations = JSON.parse(localStorage.getItem(CREATIONS_KEY) || '{"themes":{},"filters":{},"widgets":{},"cmds":{}}');
+
+  function saveCreations() {
+    localStorage.setItem(CREATIONS_KEY, JSON.stringify(creations));
+  }
+
+  function applyTheme(bg, panel, accent) {
+    document.documentElement.style.setProperty('--bg', bg);
+    document.documentElement.style.setProperty('--panel', panel);
+    document.documentElement.style.setProperty('--accent', accent);
+  }
+
+  function spawnWidget(id, x, y, text) {
+    const old = document.getElementById('w_' + id);
+    if (old) old.remove();
+    const w = document.createElement('div');
+    w.id = 'w_' + id;
+    w.className = 'pc-custom-widget';
+    w.style.cssText = `position:absolute; left:${x}px; top:${y}px; z-index:999; background:rgba(13,17,23,0.9); border:1px solid var(--accent); padding:6px 10px; color:var(--accent); font-family:monospace; border-radius:6px; font-size:12px; pointer-events:none;`;
+    w.textContent = text;
+    workspace.appendChild(w);
+  }
+
+  // фикс (конец)
+  
   function runCmd(raw) {
     const parts = raw.split(/\s+/);
     const cmd = parts[0].toLowerCase();
@@ -740,97 +769,145 @@ if (state.publicCommands && !raw.startsWith('get')) {
   }
   break;
       
-            case 'create':
-        if (!args[0]) {
-          log('🛠️ КОНСТРУКТОР PIXCON:', 'ok');
-          log('Что ты хочешь изобрести?', 'out');
-          log('  1. create theme <название> — создать кастомную цветовую тему', 'dim');
-          log('  2. create filter <название> — создать фильтр (например, "неон")', 'dim');
-          log('  3. create widget <название> — добавить виджет на экран', 'dim');
-          break;
-        }
-
-        const type = args[0].toLowerCase();
-        const name = args.slice(1).join(' ');
-
-        if (!name) {
-          log('Ошибка: дай название своему творению.', 'err');
-          break;
-        }
-
-        // --- КОНСТРУКТОР ТЕМ ---
-        if (type === 'theme') {
-          log(`🎨 Создание темы "${name}"...`, 'dim');
-          // Генерируем случайные цвета для темы
-          const randomHue = Math.floor(Math.random() * 360);
-          const newBg = `hsl(${randomHue}, 20%, 10%)`;
-          const newAccent = `hsl(${randomHue}, 80%, 60%)`;
-          
-          setTimeout(() => {
-            document.documentElement.style.setProperty('--bg', newBg);
-            document.documentElement.style.setProperty('--accent', newAccent);
-            log(`✅ Тема "${name}" успешно применена! (Цвет: ${newAccent})`, 'ok');
-            log(`Чтобы вернуть стандартную, введи: create theme reset`, 'dim');
-          }, 800);
-        } 
-        
-        // --- КОНСТРУКТОР ФИЛЬТРОВ ---
-        else if (type === 'filter') {
-          log(`✨ Изобретаем фильтр "${name}"...`, 'dim');
-          setTimeout(() => {
-            // Применяем CSS-фильтр к холсту
-            if (name.toLowerCase().includes('neon') || name.toLowerCase().includes('неон')) {
-              canvas.style.filter = 'drop-shadow(0 0 10px #0ff) saturate(200%)';
-              log(`✅ Фильтр "${name}" наложен на холст!`, 'ok');
-            } else if (name.toLowerCase().includes('matrix')) {
-              canvas.style.filter = 'hue-rotate(90deg) contrast(150%)';
-              log(`✅ Фильтр "${name}" наложен на холст!`, 'ok');
-            } else {
-              // Рандомный фильтр
-              const effects = ['invert(1)', 'grayscale(1)', 'blur(2px)', 'sepia(1)'];
-              const randomEffect = effects[Math.floor(Math.random() * effects.length)];
-              canvas.style.filter = randomEffect;
-              log(`✅ Случайный фильтр "${name}" наложен!`, 'ok');
-            }
-          }, 600);
-        }
-        
-        // --- КОНСТРУКТОР ВИДЖЕТОВ ---
-        else if (type === 'widget') {
-          log(`🧩 Создаем виджет "${name}"...`, 'dim');
-          setTimeout(() => {
-            // Создаем плавающий блок поверх экрана
-            const widget = document.createElement('div');
-            widget.style.cssText = `
-              position: absolute; top: 20px; left: 20px; z-index: 999;
-              background: rgba(0,0,0,0.8); border: 1px solid var(--accent);
-              padding: 10px; color: var(--accent); font-family: monospace;
-              border-radius: 5px; pointer-events: none; font-size: 14px;
-            `;
-            widget.innerText = name.toUpperCase();
-            workspace.appendChild(widget);
-            log(`✅ Виджет "${name}" добавлен на рабочий стол!`, 'ok');
-          }, 500);
-        }
-        
-        else {
-          log(`Неизвестный тип: ${type}. Доступно: theme, filter, widget`, 'err');
-        }
-        break;
-
-            case 'resetfx':
-        canvas.style.filter = 'none';
-        document.documentElement.style.setProperty('--bg', '#0d1117');
-        document.documentElement.style.setProperty('--accent', '#58a6ff');
-        // Удаляем все виджеты
-        document.querySelectorAll('div[style*="z-index: 999"]').forEach(el => el.remove());
-        log('🔄 Все эффекты и виджеты удалены.', 'ok');
-        break;
+      // фикс (начало)
       
-      default:
-        log(`Неизвестная команда: ${cmd}. Введите help.`, 'err');
-    }
-  }
+            case 'create': {
+        const sub = (args[0] || '').toLowerCase();
+        const name = args[1];
+
+        if (!sub) {
+          log(
+`🛠️ КОНСТРУКТОР PIXCON (точные параметры):
+  create theme <имя> <фон> <панель> <акцент>
+    пример: create theme cyber #090014 #14002b #ff007f
+  create filter <имя> <css-фильтр>
+    пример: create filter acid hue-rotate(140deg) contrast(180%)
+  create widget <имя> <x> <y> <текст>
+    пример: create widget status 15 15 ONLINE
+  create cmd <имя> <команды через ;>
+    пример: create cmd ultra pixel unlock; pixel 32; zoom 1.5
+  use <имя>      — применить сохранённую тему/фильтр/команду
+  creations      — список всего, что ты создал
+  del <имя>      — удалить творение`, 'out');
+          break;
+        }
+
+        if (!name) { log('Ошибка: укажи имя творения.', 'err'); break; }
+
+        if (sub === 'theme') {
+          const [bg, panel, accent] = args.slice(2);
+          if (!bg || !panel || !accent) {
+            log('Ошибка: укажи 3 цвета (фон, панель, акцент). Пример: create theme red #1a0505 #2b0a0a #ff3333', 'err');
+            break;
+          }
+          creations.themes[name] = { bg, panel, accent };
+          saveCreations();
+          applyTheme(bg, panel, accent);
+          log(`✅ Тема "${name}" создана и применена навсегда.`, 'ok');
+        }
+        else if (sub === 'filter') {
+          const cssFilter = args.slice(2).join(' ');
+          if (!cssFilter) {
+            log('Ошибка: укажи CSS-фильтр. Пример: create filter inv invert(1) contrast(150%)', 'err');
+            break;
+          }
+          creations.filters[name] = cssFilter;
+          saveCreations();
+          canvas.style.filter = cssFilter;
+          log(`✅ Фильтр "${name}" (${cssFilter}) создан и применён.`, 'ok');
+        }
+        else if (sub === 'widget') {
+          const x = Number(args[2]);
+          const y = Number(args[3]);
+          const text = args.slice(4).join(' ');
+          if (isNaN(x) || isNaN(y) || !text) {
+            log('Ошибка: create widget <имя> <x> <y> <текст>', 'err');
+            break;
+          }
+          creations.widgets[name] = { x, y, text };
+          saveCreations();
+          spawnWidget(name, x, y, text);
+          log(`✅ Виджет "${name}" установлен на (${x}, ${y}) и сохранён.`, 'ok');
+        }
+        else if (sub === 'cmd') {
+          const macro = args.slice(2).join(' ');
+          if (!macro) {
+            log('Ошибка: укажи команды через точку с запятой. Пример: create cmd big pixel unlock; pixel 64', 'err');
+            break;
+          }
+          creations.cmds[name] = macro;
+          saveCreations();
+          log(`✅ Команда "${name}" создана! Просто введи "${name}" в консоль.`, 'ok');
+        }
+        else {
+          log('Неизвестный тип. Доступно: theme, filter, widget, cmd', 'err');
+        }
+        break;
+      }
+
+      case 'use': {
+        const target = args[0];
+        if (!target) { log('Укажи название: use <имя>', 'err'); break; }
+        if (creations.themes[target]) {
+          const t = creations.themes[target];
+          applyTheme(t.bg, t.panel, t.accent);
+          log(`🎨 Применена тема "${target}".`, 'ok');
+        } else if (creations.filters[target]) {
+          canvas.style.filter = creations.filters[target];
+          log(`✨ Применён фильтр "${target}".`, 'ok');
+        } else if (creations.cmds[target]) {
+          creations.cmds[target].split(';').forEach(c => { if (c.trim()) runCmd(c.trim()); });
+        } else {
+          log(`Творение "${target}" не найдено. Проверь список: creations`, 'err');
+        }
+        break;
+      }
+
+      case 'creations': {
+        log(
+`📦 Твои творения:
+  Темы:    ${Object.keys(creations.themes).join(', ') || 'нет'}
+  Фильтры: ${Object.keys(creations.filters).join(', ') || 'нет'}
+  Виджеты: ${Object.keys(creations.widgets).join(', ') || 'нет'}
+  Команды: ${Object.keys(creations.cmds).join(', ') || 'нет'}`, 'out');
+        break;
+      }
+
+      case 'del': {
+        const target = args[0];
+        if (!target) { log('Укажи имя для удаления: del <имя>', 'err'); break; }
+        delete creations.themes[target];
+        delete creations.filters[target];
+        delete creations.widgets[target];
+        delete creations.cmds[target];
+        const w = document.getElementById('w_' + target);
+        if (w) w.remove();
+        saveCreations();
+        log(`🗑️ "${target}" удалено.`, 'dim');
+        break;
+      }
+
+      case 'resetfx': {
+        canvas.style.filter = 'none';
+        applyTheme('#0d1117', '#161b22', '#58a6ff');
+        document.querySelectorAll('.pc-custom-widget').forEach(el => el.remove());
+        log('🔄 Временные эффекты сброшены (творения остались в памяти: creations).', 'ok');
+        break;
+      }
+      
+      // фикс (конец)
+      
+      // default:
+        // log(`Неизвестная команда: ${cmd}. Введите help.`, 'err');
+    // }
+  // }
+
+        default:
+        if (creations.cmds[cmd]) {
+          creations.cmds[cmd].split(';').forEach(c => { if (c.trim()) runCmd(c.trim()); });
+        } else {
+          log(`Неизвестная команда: ${cmd}. Введите help.`, 'err');
+        }
   
   // ---------- P2P СЕТЬ (АРХИТЕКТУРА ЗВЕЗДА) ----------
 const ROOM_ID = 'XELTER_ROOM_777'; // Общая комната
@@ -920,7 +997,9 @@ function broadcast(type, payload, excludeConn = null) {
     }
   });
 }
-  
+
+  Object.entries(creations.widgets).forEach(([id, w]) => spawnWidget(id, w.x, w.y, w.text));
+            
   // ---------- INIT ----------
   log('PC Console готова. help — команды.', 'dim');
   // ---------- СУБТИТРЫ (SYNC) ----------
