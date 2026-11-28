@@ -740,6 +740,93 @@ if (state.publicCommands && !raw.startsWith('get')) {
   }
   break;
       
+            case 'create':
+        if (!args[0]) {
+          log('🛠️ КОНСТРУКТОР PIXCON:', 'ok');
+          log('Что ты хочешь изобрести?', 'out');
+          log('  1. create theme <название> — создать кастомную цветовую тему', 'dim');
+          log('  2. create filter <название> — создать фильтр (например, "неон")', 'dim');
+          log('  3. create widget <название> — добавить виджет на экран', 'dim');
+          break;
+        }
+
+        const type = args[0].toLowerCase();
+        const name = args.slice(1).join(' ');
+
+        if (!name) {
+          log('Ошибка: дай название своему творению.', 'err');
+          break;
+        }
+
+        // --- КОНСТРУКТОР ТЕМ ---
+        if (type === 'theme') {
+          log(`🎨 Создание темы "${name}"...`, 'dim');
+          // Генерируем случайные цвета для темы
+          const randomHue = Math.floor(Math.random() * 360);
+          const newBg = `hsl(${randomHue}, 20%, 10%)`;
+          const newAccent = `hsl(${randomHue}, 80%, 60%)`;
+          
+          setTimeout(() => {
+            document.documentElement.style.setProperty('--bg', newBg);
+            document.documentElement.style.setProperty('--accent', newAccent);
+            log(`✅ Тема "${name}" успешно применена! (Цвет: ${newAccent})`, 'ok');
+            log(`Чтобы вернуть стандартную, введи: create theme reset`, 'dim');
+          }, 800);
+        } 
+        
+        // --- КОНСТРУКТОР ФИЛЬТРОВ ---
+        else if (type === 'filter') {
+          log(`✨ Изобретаем фильтр "${name}"...`, 'dim');
+          setTimeout(() => {
+            // Применяем CSS-фильтр к холсту
+            if (name.toLowerCase().includes('neon') || name.toLowerCase().includes('неон')) {
+              canvas.style.filter = 'drop-shadow(0 0 10px #0ff) saturate(200%)';
+              log(`✅ Фильтр "${name}" наложен на холст!`, 'ok');
+            } else if (name.toLowerCase().includes('matrix')) {
+              canvas.style.filter = 'hue-rotate(90deg) contrast(150%)';
+              log(`✅ Фильтр "${name}" наложен на холст!`, 'ok');
+            } else {
+              // Рандомный фильтр
+              const effects = ['invert(1)', 'grayscale(1)', 'blur(2px)', 'sepia(1)'];
+              const randomEffect = effects[Math.floor(Math.random() * effects.length)];
+              canvas.style.filter = randomEffect;
+              log(`✅ Случайный фильтр "${name}" наложен!`, 'ok');
+            }
+          }, 600);
+        }
+        
+        // --- КОНСТРУКТОР ВИДЖЕТОВ ---
+        else if (type === 'widget') {
+          log(`🧩 Создаем виджет "${name}"...`, 'dim');
+          setTimeout(() => {
+            // Создаем плавающий блок поверх экрана
+            const widget = document.createElement('div');
+            widget.style.cssText = `
+              position: absolute; top: 20px; left: 20px; z-index: 999;
+              background: rgba(0,0,0,0.8); border: 1px solid var(--accent);
+              padding: 10px; color: var(--accent); font-family: monospace;
+              border-radius: 5px; pointer-events: none; font-size: 14px;
+            `;
+            widget.innerText = name.toUpperCase();
+            workspace.appendChild(widget);
+            log(`✅ Виджет "${name}" добавлен на рабочий стол!`, 'ok');
+          }, 500);
+        }
+        
+        else {
+          log(`Неизвестный тип: ${type}. Доступно: theme, filter, widget`, 'err');
+        }
+        break;
+
+            case 'resetfx':
+        canvas.style.filter = 'none';
+        document.documentElement.style.setProperty('--bg', '#0d1117');
+        document.documentElement.style.setProperty('--accent', '#58a6ff');
+        // Удаляем все виджеты
+        document.querySelectorAll('div[style*="z-index: 999"]').forEach(el => el.remove());
+        log('🔄 Все эффекты и виджеты удалены.', 'ok');
+        break;
+      
       default:
         log(`Неизвестная команда: ${cmd}. Введите help.`, 'err');
     }
