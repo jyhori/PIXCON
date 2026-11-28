@@ -908,8 +908,10 @@ if (state.publicCommands && !raw.startsWith('get')) {
         } else {
           log(`Неизвестная команда: ${cmd}. Введите help.`, 'err');
         }
-  
-  // ---------- P2P СЕТЬ (АРХИТЕКТУРА ЗВЕЗДА) ----------
+      }
+    }
+
+// ---------- P2P СЕТЬ (АРХИТЕКТУРА ЗВЕЗДА) ----------
 const ROOM_ID = 'XELTER_ROOM_777'; // Общая комната
 let peer = null;
 let connections = []; // МАССИВ для всех подключений!
